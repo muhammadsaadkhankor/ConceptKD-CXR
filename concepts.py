@@ -152,6 +152,15 @@ def cache_path_for(source: str) -> Path:
     return CACHE_DIR / f"concepts_{source}.pt"
 
 
+def _atomic_save(blob, path: Path):
+    """Write to a temp file then rename, so an interrupted save never
+    truncates the existing cache file."""
+    import os
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(blob, tmp)
+    os.replace(tmp, path)
+
+
 def load_vocab(path=None):
     vocab = json.loads(Path(path or VOCAB_PATH).read_text(encoding="utf-8"))
     for c in vocab:
@@ -159,6 +168,36 @@ def load_vocab(path=None):
             if k not in c:
                 raise ValueError(f"vocab entry missing {k!r}: {c}")
     return vocab
+
+
+def cmd_subset(args):
+    """Create a smaller concept cache containing the frontal keys from one or
+    more CSVs. This reuses the existing cache; it does not rerun BioViL-T."""
+    keys = []
+    csvs = []
+    for csv in args.csv:
+        df, _, _ = load_labels(csv)
+        csvs.append(str(Path(csv)))
+        keys.extend(canonical_key(p) for p in df["Path"])
+    keys = list(dict.fromkeys(keys))
+
+    blob = torch.load(args.input, map_location="cpu", weights_only=False)
+    missing = [k for k in keys if k not in blob.get("scores", {})]
+    if missing:
+        raise KeyError(f"{len(missing)} images missing from {args.input}; "
+                       f"first: {missing[0]}")
+
+    tensor_fields = ("scores", "raw_sims", "maps", "map_valid")
+    out = {k: v for k, v in blob.items() if k not in tensor_fields}
+    for field in tensor_fields:
+        out[field] = {k: blob[field][k] for k in keys}
+    out["subset_csvs"] = csvs
+    out["subset_keys"] = len(keys)
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_save(out, args.output)
+    size_mb = args.output.stat().st_size / 2**20
+    print(f"Subset cache -> {args.output} | keys {len(keys)} | {size_mb:.1f} MiB")
 
 
 def _maps_to_grid(maps_c_h0w0: np.ndarray):
@@ -259,9 +298,9 @@ def cmd_cache(args):
         if (i + 1) % 5 == 0 or i + 1 == len(todo):
             print(f"  {i+1}/{len(todo)}", flush=True)
         if (i + 1) % 20 == 0:
-            torch.save(blob, out_path)
+            _atomic_save(blob, out_path)
 
-    torch.save(blob, out_path)
+    _atomic_save(blob, out_path)
     covered = sum(1 for k in keys if k in blob["scores"])
     print(f"Saved {out_path} | coverage {covered}/{len(keys)}")
 
@@ -348,11 +387,17 @@ def main():
                        choices=["mask", "ones", "zeros"])
         if name == "viz":
             c.add_argument("--key", required=True)
+    s = sub.add_parser("subset")
+    s.add_argument("--input", type=Path, default=cache_path_for("biovilt"))
+    s.add_argument("--csv", type=Path, action="append", required=True,
+                   help="CSV whose frontal rows should be retained; repeatable")
+    s.add_argument("--output", type=Path, required=True)
     args = p.parse_args()
     fn = {"list": lambda a: print("Concept sources:",
                                   ", ".join(f"{k}{'' if v.available else ' (unavailable)'}"
                                             for k, v in CONCEPT_SOURCES.items())),
-          "selftest": cmd_selftest, "cache": cmd_cache, "viz": cmd_viz}[args.cmd]
+          "selftest": cmd_selftest, "cache": cmd_cache, "viz": cmd_viz,
+          "subset": cmd_subset}[args.cmd]
     fn(args)
 
 

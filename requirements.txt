@@ -6,3 +6,10 @@ scikit-learn==1.9.0
 torch
 torchvision
 timm
+opencv-python
+PyYAML
+huggingface-hub
+safetensors
+transformers
+hi-ml-multimodal==0.2.2
+thop

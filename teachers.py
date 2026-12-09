@@ -180,6 +180,15 @@ def cache_path_for(spec: str) -> Path:
     return CACHE_DIR / f"teacher_{safe}.pt"
 
 
+def _atomic_save(blob, path: Path):
+    """Write to a temp file then rename, so an interrupted save never
+    truncates the existing cache file."""
+    import os
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(blob, tmp)
+    os.replace(tmp, path)
+
+
 def cmd_list(_args):
     print("Available teachers:")
     for spec, t in sorted(TEACHERS.items()):
@@ -229,9 +238,9 @@ def cmd_cache(args):
             print(f"  {i+1}/{len(todo)}", flush=True)
         # checkpoint every 20 images so a crash doesn't lose work
         if (i + 1) % 20 == 0:
-            torch.save(blob, out_path)
+            _atomic_save(blob, out_path)
 
-    torch.save(blob, out_path)
+    _atomic_save(blob, out_path)
     covered = sum(1 for k in keys if k in blob["logits"])
     print(f"Saved {out_path} | coverage {covered}/{len(keys)}")
 

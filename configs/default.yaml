@@ -1,7 +1,7 @@
 # Default settings for train.py -- CLI flags override these values.
-csv: ../Dataset/train_100.csv
+csv: ../Dataset/train_5000.csv
 teacher-cache: cache/teacher_xray-bench_convnext_tiny.pt
-concept-cache: cache/concepts_biovilt.pt
+concept-cache: cache/concepts_biovilt_train5000_valid202.pt
 student: efficientnet_b0.ra_in1k
 mode: Ours
 teacher: xray-bench:convnext_tiny
@@ -19,8 +19,9 @@ batch-size: 16
 lr: 0.0003
 weight-decay: 0.0001
 seed: 42
+split-seed: 42
 val-frac: 0.2
-num-workers: 0
+num-workers: 2
 num-concepts: 10
 run-name: null
 gradcam: 0

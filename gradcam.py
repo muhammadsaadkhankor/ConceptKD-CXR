@@ -71,7 +71,8 @@ def main():
             uncertain_policy=cargs.uncertain_policy)
         val_df, val_targets, val_mask = vdf, vtargets, vmask
     else:
-        _, val_df = patient_split(df, val_frac=cargs.val_frac, seed=cargs.seed)
+        _, val_df = patient_split(df, val_frac=cargs.val_frac,
+                                      seed=getattr(cargs, "split_seed", cargs.seed))
         k2i = {canonical_key(p): i for i, p in enumerate(df["Path"])}
         va_idx = [k2i[canonical_key(p)] for p in val_df["Path"]]
         val_targets, val_mask = targets[va_idx], mask[va_idx]
@@ -85,7 +86,12 @@ def main():
 
     out_dir = (args.out or ckpt_path.parent).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    T.gradcam_overlays(model, val_ds, val_df, probs, tgts, msks, out_dir, args.n)
+    T.gradcam_overlays_legacy(model, val_ds, val_df, probs, tgts, msks,
+                              out_dir, args.n)
+    T.gradcam_overlays(model, val_ds, val_df, probs, tgts, msks,
+                       out_dir, args.n)
+    T.gradcam_compare(model, val_ds, val_df, probs, tgts, msks,
+                      out_dir, args.n)
     if cblob is not None:
         T.concept_cam_figures(model, val_ds, cblob["concepts"], out_dir,
                               n_images=args.n)
